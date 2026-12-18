@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local SQLite database
+*.db
+*.sqlite
+*.sqlite3
+
+# Frontend (Phase 2+)
+node_modules/
+dist/
+
+# Environment & IDE
+.env
+.DS_Store
