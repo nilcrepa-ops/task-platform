@@ -2,10 +2,10 @@ import { Check, Copy, Download, FileText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { api } from '../api'
-import type { ManagerReportSummary, ReportTaskItem, Section } from '../types'
+import { PRIORITY_PALETTE, STAGE_PALETTE } from '../palettes'
+import type { ManagerReportSummary, ReportTaskItem } from '../types'
 
 interface ManagerReportProps {
-  sections: Section[]
   onSelectTask: (taskId: number) => void
 }
 
@@ -19,18 +19,18 @@ function formatMarkdownReport(report: ManagerReportSummary): string {
   const lines: string[] = [
     `# Task Status Report (${report.start_date} to ${report.end_date})`,
     '',
-    `- **Completed:** ${report.total_completed}`,
+    `- **Intake:** ${report.total_intake}`,
     `- **Active:** ${report.total_active}`,
     `- **Waiting / Blocked:** ${report.total_waiting}`,
-    `- **Intake:** ${report.total_intake}`,
+    `- **Completed:** ${report.total_completed}`,
     '',
   ]
 
   const groups: { title: string; items: ReportTaskItem[] }[] = [
-    { title: 'Completed in Period', items: report.completed },
+    { title: 'Intake', items: report.intake },
     { title: 'Active Work', items: report.active },
     { title: 'Waiting / Blocked', items: report.waiting },
-    { title: 'Intake', items: report.intake },
+    { title: 'Completed in Period', items: report.completed },
   ]
 
   for (const group of groups) {
@@ -42,7 +42,7 @@ function formatMarkdownReport(report: ManagerReportSummary): string {
     for (const item of group.items) {
       const tags = item.tags.length > 0 ? ` [${item.tags.join(', ')}]` : ''
       lines.push(
-        `- **#${item.id} ${item.title}** (${item.priority} · ${item.section_name} · ${item.stage_name})${tags}`,
+        `- **#${item.id} ${item.title}** (${item.priority} · ${item.stage_name})${tags}`,
       )
       for (const note of item.notes_in_range) {
         lines.push(`  - [${note.stage_name_snapshot}] ${note.content}`)
@@ -62,14 +62,14 @@ function escapeCsvCell(value: string): string {
 }
 
 function formatCsvReport(report: ManagerReportSummary): string {
-  const header = ['Bucket', 'ID', 'Title', 'Priority', 'Section', 'Stage', 'Tags', 'Completed At', 'Notes']
+  const header = ['Bucket', 'ID', 'Title', 'Priority', 'Stage', 'Tags', 'Completed At', 'Notes']
   const rows: string[][] = [header]
 
   const groups: [string, ReportTaskItem[]][] = [
-    ['Completed', report.completed],
+    ['Intake', report.intake],
     ['Active', report.active],
     ['Waiting', report.waiting],
-    ['Intake', report.intake],
+    ['Completed', report.completed],
   ]
 
   for (const [bucket, items] of groups) {
@@ -82,7 +82,6 @@ function formatCsvReport(report: ManagerReportSummary): string {
         `#${item.id}`,
         item.title,
         item.priority,
-        item.section_name,
         item.stage_name,
         item.tags.join(', '),
         item.completed_at ?? '',
@@ -104,10 +103,9 @@ function downloadFile(filename: string, content: string, mimeType: string) {
   URL.revokeObjectURL(url)
 }
 
-export function ManagerReport({ sections, onSelectTask }: ManagerReportProps) {
+export function ManagerReport({ onSelectTask }: ManagerReportProps) {
   const [startDate, setStartDate] = useState(() => isoDateOffset(6))
   const [endDate, setEndDate] = useState(() => isoDateOffset(0))
-  const [sectionId, setSectionId] = useState<number | ''>('')
   const [report, setReport] = useState<ManagerReportSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -119,7 +117,6 @@ export function ManagerReport({ sections, onSelectTask }: ManagerReportProps) {
       .getManagerReport({
         start_date: startDate,
         end_date: endDate,
-        section_id: sectionId === '' ? undefined : sectionId,
       })
       .then((data) => {
         if (!active) return
@@ -137,7 +134,7 @@ export function ManagerReport({ sections, onSelectTask }: ManagerReportProps) {
     return () => {
       active = false
     }
-  }, [startDate, endDate, sectionId])
+  }, [startDate, endDate])
 
   function applyPreset(days: number) {
     setStartDate(isoDateOffset(days - 1))
@@ -172,23 +169,6 @@ export function ManagerReport({ sections, onSelectTask }: ManagerReportProps) {
               onChange={(e) => setEndDate(e.target.value)}
               className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">Section</label>
-            <select
-              value={sectionId}
-              onChange={(e) =>
-                setSectionId(e.target.value === '' ? '' : Number(e.target.value))
-              }
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm text-slate-700 outline-none focus:border-indigo-500"
-            >
-              <option value="">All sections</option>
-              {sections.map((sec) => (
-                <option key={sec.id} value={sec.id}>
-                  {sec.name}
-                </option>
-              ))}
-            </select>
           </div>
           <div className="flex items-center gap-1.5">
             <button
@@ -272,16 +252,16 @@ export function ManagerReport({ sections, onSelectTask }: ManagerReportProps) {
         report && (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <SummaryCard label="Completed" count={report.total_completed} tone="emerald" />
+              <SummaryCard label="Intake" count={report.total_intake} tone="slate" />
               <SummaryCard label="Active" count={report.total_active} tone="indigo" />
               <SummaryCard label="Waiting" count={report.total_waiting} tone="amber" />
-              <SummaryCard label="Intake" count={report.total_intake} tone="slate" />
+              <SummaryCard label="Completed" count={report.total_completed} tone="emerald" />
             </div>
 
             <div className="space-y-4">
               <ReportBucket
-                title="Completed in Period"
-                items={report.completed}
+                title="Intake"
+                items={report.intake}
                 onSelectTask={onSelectTask}
               />
               <ReportBucket
@@ -295,8 +275,8 @@ export function ManagerReport({ sections, onSelectTask }: ManagerReportProps) {
                 onSelectTask={onSelectTask}
               />
               <ReportBucket
-                title="Intake"
-                items={report.intake}
+                title="Completed in Period"
+                items={report.completed}
                 onSelectTask={onSelectTask}
               />
             </div>
@@ -364,15 +344,13 @@ function ReportBucket({
                   {item.title}
                 </button>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${PRIORITY_PALETTE[item.priority].badge}`}
+                  >
                     {item.priority}
                   </span>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700">
-                    {item.section_name}
-                  </span>
                   <span
-                    className="rounded-full px-2 py-0.5 text-[11px] font-medium text-white"
-                    style={{ backgroundColor: item.stage_color }}
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STAGE_PALETTE[item.stage_category].pill}`}
                   >
                     {item.stage_name}
                   </span>

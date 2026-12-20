@@ -21,15 +21,6 @@ export interface Workflow {
   stages: Stage[]
 }
 
-export interface Section {
-  id: number
-  name: string
-  color: string
-  position: number
-  workflow_id: number | null
-  is_archived: boolean
-}
-
 export interface Tag {
   id: number
   name: string
@@ -57,7 +48,6 @@ export interface Task {
   id: number
   title: string
   description: string | null
-  section_id: number
   workflow_id: number
   current_stage_id: number
   priority: PriorityLevel
@@ -70,7 +60,6 @@ export interface Task {
 
 export interface TaskDetail extends Task {
   current_stage: Stage
-  section: Section
   notes: TaskNote[]
   events: TaskEvent[]
 }
@@ -78,8 +67,6 @@ export interface TaskDetail extends Task {
 export interface ReportTaskItem {
   id: number
   title: string
-  section_name: string
-  section_color: string
   stage_name: string
   stage_color: string
   stage_category: StageCategory
@@ -95,7 +82,6 @@ export interface ReportTaskItem {
 export interface ManagerReportSummary {
   start_date: string
   end_date: string
-  section_id: number | null
   total_completed: number
   total_active: number
   total_waiting: number

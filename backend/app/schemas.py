@@ -57,32 +57,6 @@ class WorkflowRead(BaseModel):
     stages: list[StageRead]
 
 
-class SectionCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    color: str = Field(default="#3b82f6", max_length=32)
-    position: int = 0
-    workflow_id: int | None = None
-
-
-class SectionUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=120)
-    color: str | None = Field(default=None, max_length=32)
-    position: int | None = None
-    workflow_id: int | None = None
-    is_archived: bool | None = None
-
-
-class SectionRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    name: str
-    color: str
-    position: int
-    workflow_id: int | None
-    is_archived: bool
-
-
 class TagRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -119,7 +93,6 @@ class TaskEventRead(BaseModel):
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     description: str | None = None
-    section_id: int
     workflow_id: int | None = None
     priority: PriorityLevel = PriorityLevel.P2
     tags: list[str] = Field(default_factory=list)
@@ -128,7 +101,6 @@ class TaskCreate(BaseModel):
 class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
-    section_id: int | None = None
     priority: PriorityLevel | None = None
     position: int | None = None
     tags: list[str] | None = None
@@ -139,13 +111,17 @@ class TaskStageMove(BaseModel):
     note: str | None = Field(default=None, min_length=1)
 
 
+class TaskBatchDelete(BaseModel):
+    task_ids: list[int] = Field(default_factory=list)
+    delete_all: bool = False
+
+
 class TaskRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     title: str
     description: str | None
-    section_id: int
     workflow_id: int
     current_stage_id: int
     priority: PriorityLevel
@@ -158,7 +134,6 @@ class TaskRead(BaseModel):
 
 class TaskDetailRead(TaskRead):
     current_stage: StageRead
-    section: SectionRead
     notes: list[TaskNoteRead]
     events: list[TaskEventRead]
 
@@ -166,8 +141,6 @@ class TaskDetailRead(TaskRead):
 class ReportTaskItem(BaseModel):
     id: int
     title: str
-    section_name: str
-    section_color: str
     stage_name: str
     stage_color: str
     stage_category: StageCategory
@@ -183,7 +156,6 @@ class ReportTaskItem(BaseModel):
 class ManagerReportSummary(BaseModel):
     start_date: date
     end_date: date
-    section_id: int | None
     total_completed: int
     total_active: int
     total_waiting: int
