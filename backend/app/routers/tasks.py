@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
-from app.models import Section, Stage, Tag, Task, TaskEvent, TaskNote, Workflow
+from app.models import Section, Stage, StageCategory, Tag, Task, TaskEvent, TaskNote, Workflow
 from app.schemas import (
     PriorityLevel,
     TaskCreate,
@@ -80,9 +80,12 @@ def _get_task_detail_or_404(db: Session, task_id: int) -> Task:
 
 @router.get("", response_model=list[TaskRead])
 def list_tasks(
-    q: str | None = Query(default=None, description="Search by task ID or partial title"),
+    q: str | None = Query(
+        default=None, description="Search by task ID, title, description, notes, or tag"
+    ),
     section_id: int | None = None,
     stage_id: int | None = None,
+    category: StageCategory | None = None,
     priority: PriorityLevel | None = None,
     tag: str | None = None,
     db: Session = Depends(get_db),
@@ -95,22 +98,30 @@ def list_tasks(
 
     if q is not None and q.strip():
         term = q.strip()
+        pattern = f"%{term}%"
+        query = query.outerjoin(Task.notes).outerjoin(Task.tags).distinct()
+        text_match = or_(
+            Task.title.ilike(pattern),
+            Task.description.ilike(pattern),
+            TaskNote.content.ilike(pattern),
+            Tag.name.ilike(pattern),
+        )
         numeric_candidate = term.lstrip("#")
         if numeric_candidate.isdigit():
-            query = query.where(
-                or_(Task.id == int(numeric_candidate), Task.title.ilike(f"%{term}%"))
-            )
+            query = query.where(or_(Task.id == int(numeric_candidate), text_match))
         else:
-            query = query.where(Task.title.ilike(f"%{term}%"))
+            query = query.where(text_match)
 
     if section_id is not None:
         query = query.where(Task.section_id == section_id)
     if stage_id is not None:
         query = query.where(Task.current_stage_id == stage_id)
+    if category is not None:
+        query = query.join(Task.current_stage).where(Stage.category == category.value)
     if priority is not None:
         query = query.where(Task.priority == priority.value)
     if tag is not None and tag.strip():
-        query = query.join(Task.tags).where(Tag.name == tag.strip())
+        query = query.where(Task.tags.any(Tag.name == tag.strip()))
 
     return list(db.scalars(query))
 

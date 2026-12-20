@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import Base, SessionLocal, engine
-from app.routers import sections, tasks, workflows
+from app.routers import reports, sections, tasks, workflows
 from app.seed import seed_defaults
 
 
@@ -29,6 +29,7 @@ app.add_middleware(
 app.include_router(workflows.router)
 app.include_router(sections.router)
 app.include_router(tasks.router)
+app.include_router(reports.router)
 
 
 @app.get("/health")
