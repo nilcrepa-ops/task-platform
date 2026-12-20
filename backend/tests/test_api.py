@@ -103,3 +103,53 @@ def test_cannot_delete_stage_in_use_and_fail_fast_404(client):
 
     missing_section = client.patch("/sections/9999", json={"name": "Main Task"})
     assert missing_section.status_code == 404
+
+
+def test_workflow_configurator_crud_and_last_stage_guard(client):
+    created = client.post(
+        "/workflows",
+        json={
+            "name": "Engineering Sprint",
+            "description": "Code review & deploy pipeline",
+            "is_default": True,
+            "stages": [
+                {"name": "Backlog", "color": "#64748b", "category": "intake", "position": 0},
+                {"name": "Shipped", "color": "#10b981", "category": "done", "position": 1, "is_terminal": True},
+            ],
+        },
+    )
+    assert created.status_code == 201
+    wf = created.json()
+    assert wf["is_default"] is True
+    assert [s["name"] for s in wf["stages"]] == ["Backlog", "Shipped"]
+
+    all_wfs = client.get("/workflows").json()
+    default_wfs = [w for w in all_wfs if w["is_default"]]
+    assert len(default_wfs) == 1
+    assert default_wfs[0]["id"] == wf["id"]
+
+    added = client.post(
+        f"/workflows/{wf['id']}/stages",
+        json={"name": "In Review", "color": "#6366f1", "category": "active", "position": 1},
+    )
+    assert added.status_code == 201
+    review_stage = added.json()
+
+    # Reorder Shipped to position 2 and update workflow metadata
+    assert client.patch(f"/stages/{wf['stages'][1]['id']}", json={"position": 2}).status_code == 200
+    updated_wf = client.patch(
+        f"/workflows/{wf['id']}",
+        json={"name": "Eng Pipeline", "description": "Updated"},
+    )
+    assert updated_wf.status_code == 200
+    assert [s["name"] for s in updated_wf.json()["stages"]] == [
+        "Backlog",
+        "In Review",
+        "Shipped",
+    ]
+
+    # Delete two stages, then verify deleting the last remaining stage is blocked (409)
+    assert client.delete(f"/stages/{review_stage['id']}").status_code == 204
+    assert client.delete(f"/stages/{wf['stages'][1]['id']}").status_code == 204
+    last_delete = client.delete(f"/stages/{wf['stages'][0]['id']}")
+    assert last_delete.status_code == 409
