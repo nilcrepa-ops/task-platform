@@ -1,4 +1,14 @@
-import type { PriorityLevel, Section, Stage, StageCategory, Task, TaskDetail, TaskNote, Workflow } from './types'
+import type {
+  ManagerReportSummary,
+  PriorityLevel,
+  Section,
+  Stage,
+  StageCategory,
+  Task,
+  TaskDetail,
+  TaskNote,
+  Workflow,
+} from './types'
 
 export interface StageInput {
   name: string
@@ -55,14 +65,32 @@ export const api = {
     data: Partial<Pick<Section, 'name' | 'color' | 'position' | 'workflow_id' | 'is_archived'>>,
   ) => request<Section>(`/sections/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
-  listTasks: (params?: { q?: string; section_id?: number; stage_id?: number; priority?: PriorityLevel }) => {
+  listTasks: (params?: {
+    q?: string
+    section_id?: number
+    stage_id?: number
+    category?: StageCategory
+    priority?: PriorityLevel
+    tag?: string
+  }) => {
     const search = new URLSearchParams()
     if (params?.q) search.set('q', params.q)
     if (params?.section_id !== undefined) search.set('section_id', String(params.section_id))
     if (params?.stage_id !== undefined) search.set('stage_id', String(params.stage_id))
+    if (params?.category) search.set('category', params.category)
     if (params?.priority) search.set('priority', params.priority)
+    if (params?.tag) search.set('tag', params.tag)
     const qs = search.toString()
     return request<Task[]>(`/tasks${qs ? `?${qs}` : ''}`)
+  },
+
+  getManagerReport: (params?: { start_date?: string; end_date?: string; section_id?: number }) => {
+    const search = new URLSearchParams()
+    if (params?.start_date) search.set('start_date', params.start_date)
+    if (params?.end_date) search.set('end_date', params.end_date)
+    if (params?.section_id !== undefined) search.set('section_id', String(params.section_id))
+    const qs = search.toString()
+    return request<ManagerReportSummary>(`/reports/summary${qs ? `?${qs}` : ''}`)
   },
 
   getTask: (id: number) => request<TaskDetail>(`/tasks/${id}`),

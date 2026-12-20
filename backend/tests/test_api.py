@@ -153,3 +153,78 @@ def test_workflow_configurator_crud_and_last_stage_guard(client):
     assert client.delete(f"/stages/{wf['stages'][1]['id']}").status_code == 204
     last_delete = client.delete(f"/stages/{wf['stages'][0]['id']}")
     assert last_delete.status_code == 409
+
+
+def test_enhanced_search_matches_notes_tags_and_category(client):
+    sections = client.get("/sections").json()
+    stages = client.get("/workflows").json()[0]["stages"]
+    in_progress_id = next(s["id"] for s in stages if s["category"] == "active")
+
+    t1 = client.post(
+        "/tasks",
+        json={
+            "title": "Audit cloud bill",
+            "description": "Review AWS egress costs",
+            "section_id": sections[0]["id"],
+            "tags": ["finance", "q4"],
+        },
+    ).json()
+    client.post(f"/tasks/{t1['id']}/notes", json={"content": "Waiting on invoice PDF"})
+    client.post(f"/tasks/{t1['id']}/move", json={"stage_id": in_progress_id})
+
+    client.post(
+        "/tasks",
+        json={"title": "Clean desk", "section_id": sections[1]["id"], "tags": ["office"]},
+    )
+
+    by_note = client.get("/tasks?q=invoice").json()
+    assert [t["id"] for t in by_note] == [t1["id"]]
+
+    by_tag_query = client.get("/tasks?q=finance").json()
+    assert [t["id"] for t in by_tag_query] == [t1["id"]]
+
+    by_category = client.get("/tasks?category=active&tag=finance").json()
+    assert [t["id"] for t in by_category] == [t1["id"]]
+
+
+def test_manager_report_summary_and_validation(client):
+    sections = client.get("/sections").json()
+    stages = client.get("/workflows").json()[0]["stages"]
+    active_id = next(s["id"] for s in stages if s["category"] == "active")
+    waiting_id = next(s["id"] for s in stages if s["category"] == "waiting")
+    done_id = next(s["id"] for s in stages if s["is_terminal"])
+
+    t_done = client.post(
+        "/tasks", json={"title": "Ship Phase 4", "section_id": sections[0]["id"]}
+    ).json()
+    client.post(
+        f"/tasks/{t_done['id']}/move",
+        json={"stage_id": done_id, "note": "Deployed and verified"},
+    )
+
+    t_active = client.post(
+        "/tasks", json={"title": "Refactor auth", "section_id": sections[1]["id"]}
+    ).json()
+    client.post(f"/tasks/{t_active['id']}/move", json={"stage_id": active_id})
+
+    t_waiting = client.post(
+        "/tasks", json={"title": "Vendor quote", "section_id": sections[1]["id"]}
+    ).json()
+    client.post(f"/tasks/{t_waiting['id']}/move", json={"stage_id": waiting_id})
+
+    report = client.get("/reports/summary").json()
+    assert report["total_completed"] == 1
+    assert report["total_active"] == 1
+    assert report["total_waiting"] == 1
+    assert report["total_intake"] == 0
+    assert report["completed"][0]["notes_in_range"][0]["stage_name_snapshot"] == "Done"
+
+    scoped = client.get(f"/reports/summary?section_id={sections[0]['id']}").json()
+    assert scoped["total_completed"] == 1
+    assert scoped["total_active"] == 0
+
+    assert client.get("/reports/summary?section_id=9999").status_code == 404
+    assert (
+        client.get("/reports/summary?start_date=2026-12-20&end_date=2026-12-10").status_code
+        == 400
+    )

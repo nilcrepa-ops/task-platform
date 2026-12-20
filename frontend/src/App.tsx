@@ -1,7 +1,8 @@
-import { FolderPlus, LayoutGrid, Search, SlidersHorizontal } from 'lucide-react'
+import { FileBarChart2, FolderPlus, LayoutGrid, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { api } from './api'
+import { ManagerReport } from './components/ManagerReport'
 import { QuickCapture } from './components/QuickCapture'
 import { SectionList } from './components/SectionList'
 import { TaskDrawer } from './components/TaskDrawer'
@@ -15,9 +16,10 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('')
   const [priorityFilter, setPriorityFilter] = useState<PriorityLevel | ''>('')
   const [stageFilter, setStageFilter] = useState<number | ''>('')
+  const [tagFilter, setTagFilter] = useState('')
   const [newSectionName, setNewSectionName] = useState('')
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null)
-  const [activeView, setActiveView] = useState<'board' | 'workflows'>('board')
+  const [activeView, setActiveView] = useState<'board' | 'workflows' | 'reports'>('board')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -31,6 +33,7 @@ export default function App() {
           q: searchQuery.trim() || undefined,
           priority: priorityFilter || undefined,
           stage_id: stageFilter === '' ? undefined : stageFilter,
+          tag: tagFilter.trim() || undefined,
         }),
       ])
       setWorkflows(wfData)
@@ -41,7 +44,7 @@ export default function App() {
     } finally {
       setLoading(false)
     }
-  }, [searchQuery, priorityFilter, stageFilter])
+  }, [searchQuery, priorityFilter, stageFilter, tagFilter])
 
   useEffect(() => {
     loadData()
@@ -117,6 +120,18 @@ export default function App() {
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 Workflows
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('reports')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                  activeView === 'reports'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FileBarChart2 className="h-3.5 w-3.5" />
+                Reports
+              </button>
             </div>
 
             {activeView === 'board' && (
@@ -127,7 +142,7 @@ export default function App() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by name or #id..."
+                    placeholder="Search title, #id, notes, tags..."
                     className="w-56 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-sm outline-none focus:border-indigo-500 focus:bg-white"
                   />
                 </div>
@@ -158,6 +173,31 @@ export default function App() {
                     </option>
                   ))}
                 </select>
+
+                <input
+                  type="text"
+                  value={tagFilter}
+                  onChange={(e) => setTagFilter(e.target.value)}
+                  placeholder="Tag..."
+                  className="w-28 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm text-slate-700 outline-none focus:border-indigo-500 focus:bg-white"
+                />
+
+                {(searchQuery || priorityFilter || stageFilter !== '' || tagFilter) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('')
+                      setPriorityFilter('')
+                      setStageFilter('')
+                      setTagFilter('')
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100"
+                    title="Clear filters"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Clear
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -176,6 +216,11 @@ export default function App() {
             workflows={workflows}
             sections={sections}
             onChanged={loadData}
+          />
+        ) : activeView === 'reports' ? (
+          <ManagerReport
+            sections={sections}
+            onSelectTask={(id) => setSelectedTaskId(id)}
           />
         ) : (
           <>
@@ -232,17 +277,17 @@ export default function App() {
                 Add Section
               </button>
             </form>
-
-            {selectedTaskId !== null && (
-              <TaskDrawer
-                taskId={selectedTaskId}
-                sections={sections}
-                stagesByWorkflow={stagesByWorkflow}
-                onClose={() => setSelectedTaskId(null)}
-                onChanged={loadData}
-              />
-            )}
           </>
+        )}
+
+        {selectedTaskId !== null && (
+          <TaskDrawer
+            taskId={selectedTaskId}
+            sections={sections}
+            stagesByWorkflow={stagesByWorkflow}
+            onClose={() => setSelectedTaskId(null)}
+            onChanged={loadData}
+          />
         )}
       </main>
     </div>

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -161,3 +161,34 @@ class TaskDetailRead(TaskRead):
     section: SectionRead
     notes: list[TaskNoteRead]
     events: list[TaskEventRead]
+
+
+class ReportTaskItem(BaseModel):
+    id: int
+    title: str
+    section_name: str
+    section_color: str
+    stage_name: str
+    stage_color: str
+    stage_category: StageCategory
+    priority: PriorityLevel
+    tags: list[str]
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None
+    notes_in_range: list[TaskNoteRead]
+    events_in_range: list[TaskEventRead]
+
+
+class ManagerReportSummary(BaseModel):
+    start_date: date
+    end_date: date
+    section_id: int | None
+    total_completed: int
+    total_active: int
+    total_waiting: int
+    total_intake: int
+    completed: list[ReportTaskItem]
+    active: list[ReportTaskItem]
+    waiting: list[ReportTaskItem]
+    intake: list[ReportTaskItem]

@@ -74,3 +74,34 @@ export interface TaskDetail extends Task {
   notes: TaskNote[]
   events: TaskEvent[]
 }
+
+export interface ReportTaskItem {
+  id: number
+  title: string
+  section_name: string
+  section_color: string
+  stage_name: string
+  stage_color: string
+  stage_category: StageCategory
+  priority: PriorityLevel
+  tags: string[]
+  created_at: string
+  updated_at: string
+  completed_at: string | null
+  notes_in_range: TaskNote[]
+  events_in_range: TaskEvent[]
+}
+
+export interface ManagerReportSummary {
+  start_date: string
+  end_date: string
+  section_id: number | null
+  total_completed: number
+  total_active: number
+  total_waiting: number
+  total_intake: number
+  completed: ReportTaskItem[]
+  active: ReportTaskItem[]
+  waiting: ReportTaskItem[]
+  intake: ReportTaskItem[]
+}
