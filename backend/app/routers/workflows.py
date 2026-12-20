@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
@@ -143,6 +143,15 @@ def delete_stage(stage_id: int, db: Session = Depends(get_db)) -> None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Cannot delete stage while tasks are assigned to it",
+        )
+
+    stage_count = db.scalar(
+        select(func.count(Stage.id)).where(Stage.workflow_id == stage.workflow_id)
+    )
+    if stage_count is not None and stage_count <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot delete the last stage of a workflow",
         )
 
     db.delete(stage)

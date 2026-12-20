@@ -1,4 +1,12 @@
-import type { PriorityLevel, Section, Task, TaskDetail, TaskNote, Workflow } from './types'
+import type { PriorityLevel, Section, Stage, StageCategory, Task, TaskDetail, TaskNote, Workflow } from './types'
+
+export interface StageInput {
+  name: string
+  color?: string
+  category: StageCategory
+  position?: number
+  is_terminal?: boolean
+}
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 
@@ -19,12 +27,33 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   listWorkflows: () => request<Workflow[]>('/workflows'),
+  createWorkflow: (data: {
+    name: string
+    description?: string | null
+    is_default?: boolean
+    stages: StageInput[]
+  }) => request<Workflow>('/workflows', { method: 'POST', body: JSON.stringify(data) }),
+  updateWorkflow: (
+    id: number,
+    data: { name?: string; description?: string | null; is_default?: boolean },
+  ) => request<Workflow>(`/workflows/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  addStage: (workflowId: number, data: StageInput) =>
+    request<Stage>(`/workflows/${workflowId}/stages`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateStage: (stageId: number, data: Partial<StageInput>) =>
+    request<Stage>(`/stages/${stageId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteStage: (stageId: number) =>
+    request<void>(`/stages/${stageId}`, { method: 'DELETE' }),
 
   listSections: () => request<Section[]>('/sections'),
   createSection: (data: { name: string; color?: string; position?: number }) =>
     request<Section>('/sections', { method: 'POST', body: JSON.stringify(data) }),
-  updateSection: (id: number, data: Partial<Pick<Section, 'name' | 'color' | 'position' | 'is_archived'>>) =>
-    request<Section>(`/sections/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  updateSection: (
+    id: number,
+    data: Partial<Pick<Section, 'name' | 'color' | 'position' | 'workflow_id' | 'is_archived'>>,
+  ) => request<Section>(`/sections/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
   listTasks: (params?: { q?: string; section_id?: number; stage_id?: number; priority?: PriorityLevel }) => {
     const search = new URLSearchParams()
