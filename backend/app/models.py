@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM models for workflows, stages, sections, tasks, notes, events, and tags."""
+"""SQLAlchemy ORM models for workflows, stages, tasks, notes, events, and tags."""
 
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -87,25 +87,8 @@ class Stage(Base):
     workflow: Mapped["Workflow"] = relationship(back_populates="stages")
 
 
-class Section(Base):
-    """A user-defined bucket for organizing tasks (e.g., Main Task, Side Tasks)."""
-
-    __tablename__ = "sections"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
-    color: Mapped[str] = mapped_column(String(32), default="#3b82f6", nullable=False)
-    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    workflow_id: Mapped[int | None] = mapped_column(
-        ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True
-    )
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-
-    tasks: Mapped[list["Task"]] = relationship(back_populates="section")
-
-
 class Task(Base):
-    """A tracked unit of work with independent stage, priority, section, and history."""
+    """A tracked unit of work with independent stage, priority, and history."""
 
     __tablename__ = "tasks"
 
@@ -113,9 +96,6 @@ class Task(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    section_id: Mapped[int] = mapped_column(
-        ForeignKey("sections.id", ondelete="RESTRICT"), nullable=False, index=True
-    )
     workflow_id: Mapped[int] = mapped_column(
         ForeignKey("workflows.id", ondelete="RESTRICT"), nullable=False
     )
@@ -134,7 +114,6 @@ class Task(Base):
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    section: Mapped["Section"] = relationship(back_populates="tasks")
     workflow: Mapped["Workflow"] = relationship()
     current_stage: Mapped["Stage"] = relationship()
     notes: Mapped[list["TaskNote"]] = relationship(

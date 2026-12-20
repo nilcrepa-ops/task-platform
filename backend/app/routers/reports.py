@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
-from app.models import Section, StageCategory, Task
+from app.models import StageCategory, Task
 from app.schemas import (
     ManagerReportSummary,
     PriorityLevel,
@@ -26,12 +26,8 @@ def _as_utc(dt: datetime) -> datetime:
 def get_manager_report(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
-    section_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> ManagerReportSummary:
-    if section_id is not None and db.get(Section, section_id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Section not found")
-
     today = datetime.now(UTC).date()
     resolved_end = end_date or today
     resolved_start = start_date or (resolved_end - timedelta(days=6))
@@ -48,16 +44,13 @@ def get_manager_report(
     query = (
         select(Task)
         .options(
-            selectinload(Task.section),
             selectinload(Task.current_stage),
             selectinload(Task.tags),
             selectinload(Task.notes),
             selectinload(Task.events),
         )
-        .order_by(Task.section_id, Task.position, Task.id)
+        .order_by(Task.position, Task.id)
     )
-    if section_id is not None:
-        query = query.where(Task.section_id == section_id)
 
     tasks = list(db.scalars(query))
 
@@ -81,8 +74,6 @@ def get_manager_report(
         item = ReportTaskItem(
             id=task.id,
             title=task.title,
-            section_name=task.section.name,
-            section_color=task.section.color,
             stage_name=task.current_stage.name,
             stage_color=task.current_stage.color,
             stage_category=StageCategory(task.current_stage.category),
@@ -112,7 +103,6 @@ def get_manager_report(
     return ManagerReportSummary(
         start_date=resolved_start,
         end_date=resolved_end,
-        section_id=section_id,
         total_completed=len(completed),
         total_active=len(active),
         total_waiting=len(waiting),

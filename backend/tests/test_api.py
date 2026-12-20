@@ -4,29 +4,22 @@ def test_defaults_are_seeded(client):
     assert workflows[0]["is_default"] is True
     assert [s["name"] for s in workflows[0]["stages"]] == [
         "Received",
-        "Triaged",
         "In Progress",
         "Waiting for Response",
         "Done",
     ]
 
-    sections = client.get("/sections").json()
-    assert [s["name"] for s in sections] == ["Main Task", "Side Tasks"]
-
 
 def test_task_lifecycle_and_stage_scoped_note_snapshot(client):
-    sections = client.get("/sections").json()
-    main_section_id = sections[0]["id"]
     stages = client.get("/workflows").json()[0]["stages"]
-    in_progress_id = stages[2]["id"]
-    waiting_id = stages[3]["id"]
-    done_id = stages[4]["id"]
+    in_progress_id = stages[1]["id"]
+    waiting_id = stages[2]["id"]
+    done_id = stages[3]["id"]
 
     created = client.post(
         "/tasks",
         json={
             "title": "Migrate auth service",
-            "section_id": main_section_id,
             "priority": "P0",
             "tags": ["backend", "auth"],
         },
@@ -69,15 +62,8 @@ def test_task_lifecycle_and_stage_scoped_note_snapshot(client):
 
 
 def test_search_by_name_or_id(client):
-    sections = client.get("/sections").json()
-    side_section_id = sections[1]["id"]
-
-    t1 = client.post(
-        "/tasks", json={"title": "Fix billing webhook", "section_id": side_section_id}
-    ).json()
-    t2 = client.post(
-        "/tasks", json={"title": "Prepare Q4 slides", "section_id": side_section_id}
-    ).json()
+    t1 = client.post("/tasks", json={"title": "Fix billing webhook"}).json()
+    t2 = client.post("/tasks", json={"title": "Prepare Q4 slides"}).json()
 
     by_id = client.get(f"/tasks?q={t1['id']}").json()
     assert [t["id"] for t in by_id] == [t1["id"]]
@@ -90,19 +76,16 @@ def test_search_by_name_or_id(client):
 
 
 def test_cannot_delete_stage_in_use_and_fail_fast_404(client):
-    sections = client.get("/sections").json()
     stages = client.get("/workflows").json()[0]["stages"]
     received_id = stages[0]["id"]
 
-    client.post(
-        "/tasks", json={"title": "Order office monitors", "section_id": sections[1]["id"]}
-    )
+    client.post("/tasks", json={"title": "Order office monitors"})
 
     delete_in_use = client.delete(f"/stages/{received_id}")
     assert delete_in_use.status_code == 409
 
-    missing_section = client.patch("/sections/9999", json={"name": "Main Task"})
-    assert missing_section.status_code == 404
+    missing_task = client.get("/tasks/9999")
+    assert missing_task.status_code == 404
 
 
 def test_workflow_configurator_crud_and_last_stage_guard(client):
@@ -156,7 +139,6 @@ def test_workflow_configurator_crud_and_last_stage_guard(client):
 
 
 def test_enhanced_search_matches_notes_tags_and_category(client):
-    sections = client.get("/sections").json()
     stages = client.get("/workflows").json()[0]["stages"]
     in_progress_id = next(s["id"] for s in stages if s["category"] == "active")
 
@@ -165,7 +147,6 @@ def test_enhanced_search_matches_notes_tags_and_category(client):
         json={
             "title": "Audit cloud bill",
             "description": "Review AWS egress costs",
-            "section_id": sections[0]["id"],
             "tags": ["finance", "q4"],
         },
     ).json()
@@ -174,7 +155,7 @@ def test_enhanced_search_matches_notes_tags_and_category(client):
 
     client.post(
         "/tasks",
-        json={"title": "Clean desk", "section_id": sections[1]["id"], "tags": ["office"]},
+        json={"title": "Clean desk", "tags": ["office"]},
     )
 
     by_note = client.get("/tasks?q=invoice").json()
@@ -188,28 +169,21 @@ def test_enhanced_search_matches_notes_tags_and_category(client):
 
 
 def test_manager_report_summary_and_validation(client):
-    sections = client.get("/sections").json()
     stages = client.get("/workflows").json()[0]["stages"]
     active_id = next(s["id"] for s in stages if s["category"] == "active")
     waiting_id = next(s["id"] for s in stages if s["category"] == "waiting")
     done_id = next(s["id"] for s in stages if s["is_terminal"])
 
-    t_done = client.post(
-        "/tasks", json={"title": "Ship Phase 4", "section_id": sections[0]["id"]}
-    ).json()
+    t_done = client.post("/tasks", json={"title": "Ship Phase 4"}).json()
     client.post(
         f"/tasks/{t_done['id']}/move",
         json={"stage_id": done_id, "note": "Deployed and verified"},
     )
 
-    t_active = client.post(
-        "/tasks", json={"title": "Refactor auth", "section_id": sections[1]["id"]}
-    ).json()
+    t_active = client.post("/tasks", json={"title": "Refactor auth"}).json()
     client.post(f"/tasks/{t_active['id']}/move", json={"stage_id": active_id})
 
-    t_waiting = client.post(
-        "/tasks", json={"title": "Vendor quote", "section_id": sections[1]["id"]}
-    ).json()
+    t_waiting = client.post("/tasks", json={"title": "Vendor quote"}).json()
     client.post(f"/tasks/{t_waiting['id']}/move", json={"stage_id": waiting_id})
 
     report = client.get("/reports/summary").json()
@@ -219,12 +193,28 @@ def test_manager_report_summary_and_validation(client):
     assert report["total_intake"] == 0
     assert report["completed"][0]["notes_in_range"][0]["stage_name_snapshot"] == "Done"
 
-    scoped = client.get(f"/reports/summary?section_id={sections[0]['id']}").json()
-    assert scoped["total_completed"] == 1
-    assert scoped["total_active"] == 0
-
-    assert client.get("/reports/summary?section_id=9999").status_code == 404
     assert (
         client.get("/reports/summary?start_date=2026-12-20&end_date=2026-12-10").status_code
         == 400
     )
+
+
+def test_batch_delete_selected_and_all(client):
+    t1 = client.post("/tasks", json={"title": "Task A"}).json()
+    t2 = client.post("/tasks", json={"title": "Task B"}).json()
+    t3 = client.post("/tasks", json={"title": "Task C"}).json()
+
+    empty_resp = client.post("/tasks/batch-delete", json={"task_ids": [], "delete_all": False})
+    assert empty_resp.status_code == 400
+
+    del_selected = client.post(
+        "/tasks/batch-delete", json={"task_ids": [t1["id"], t2["id"]]}
+    )
+    assert del_selected.status_code == 200
+    assert del_selected.json() == {"deleted": 2}
+    assert [t["id"] for t in client.get("/tasks").json()] == [t3["id"]]
+
+    del_all = client.post("/tasks/batch-delete", json={"delete_all": True})
+    assert del_all.status_code == 200
+    assert del_all.json() == {"deleted": 1}
+    assert client.get("/tasks").json() == []

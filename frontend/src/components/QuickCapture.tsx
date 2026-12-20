@@ -1,30 +1,28 @@
 import { Plus } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type RefObject } from 'react'
 
-import type { PriorityLevel, Section } from '../types'
+import type { PriorityLevel } from '../types'
 
 interface QuickCaptureProps {
-  sections: Section[]
+  titleInputRef?: RefObject<HTMLInputElement | null>
   onCreate: (data: {
     title: string
-    section_id: number
+    description?: string
     priority: PriorityLevel
     tags: string[]
   }) => Promise<void>
 }
 
-export function QuickCapture({ sections, onCreate }: QuickCaptureProps) {
+export function QuickCapture({ titleInputRef, onCreate }: QuickCaptureProps) {
   const [title, setTitle] = useState('')
-  const [sectionId, setSectionId] = useState<number | ''>('')
+  const [description, setDescription] = useState('')
   const [priority, setPriority] = useState<PriorityLevel>('P2')
   const [tagsInput, setTagsInput] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const effectiveSectionId = sectionId === '' ? sections[0]?.id : sectionId
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!title.trim() || effectiveSectionId === undefined) return
+    if (!title.trim()) return
     setSubmitting(true)
     try {
       const tags = tagsInput
@@ -33,11 +31,12 @@ export function QuickCapture({ sections, onCreate }: QuickCaptureProps) {
         .filter(Boolean)
       await onCreate({
         title: title.trim(),
-        section_id: effectiveSectionId,
+        description: description.trim() || undefined,
         priority,
         tags,
       })
       setTitle('')
+      setDescription('')
       setTagsInput('')
     } finally {
       setSubmitting(false)
@@ -50,23 +49,20 @@ export function QuickCapture({ sections, onCreate }: QuickCaptureProps) {
       className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
     >
       <input
+        ref={titleInputRef}
         type="text"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
-        placeholder="Capture a task..."
-        className="min-w-60 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500"
+        placeholder="Task title..."
+        className="min-w-48 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500"
       />
-      <select
-        value={effectiveSectionId ?? ''}
-        onChange={(e) => setSectionId(Number(e.target.value))}
-        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
-      >
-        {sections.map((section) => (
-          <option key={section.id} value={section.id}>
-            {section.name}
-          </option>
-        ))}
-      </select>
+      <input
+        type="text"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        placeholder="Short description (optional)..."
+        className="min-w-48 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
+      />
       <select
         value={priority}
         onChange={(e) => setPriority(e.target.value as PriorityLevel)}
@@ -82,11 +78,11 @@ export function QuickCapture({ sections, onCreate }: QuickCaptureProps) {
         value={tagsInput}
         onChange={(e) => setTagsInput(e.target.value)}
         placeholder="tags (comma separated)"
-        className="w-44 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
+        className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
       />
       <button
         type="submit"
-        disabled={submitting || !title.trim() || effectiveSectionId === undefined}
+        disabled={submitting || !title.trim()}
         className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
       >
         <Plus className="h-4 w-4" />

@@ -2,11 +2,11 @@ import { Clock, MessageSquarePlus, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { api } from '../api'
-import type { PriorityLevel, Section, Stage, TaskDetail, TaskNote } from '../types'
+import { STAGE_PALETTE } from '../palettes'
+import type { PriorityLevel, Stage, TaskDetail, TaskNote } from '../types'
 
 interface TaskDrawerProps {
   taskId: number
-  sections: Section[]
   stagesByWorkflow: Map<number, Stage[]>
   onClose: () => void
   onChanged: () => Promise<void>
@@ -14,7 +14,6 @@ interface TaskDrawerProps {
 
 export function TaskDrawer({
   taskId,
-  sections,
   stagesByWorkflow,
   onClose,
   onChanged,
@@ -41,6 +40,16 @@ export function TaskDrawer({
   useEffect(() => {
     loadTask()
   }, [loadTask])
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose])
 
   const notesByStage = useMemo(() => {
     if (!task) return []
@@ -79,6 +88,13 @@ export function TaskDrawer({
 
   const workflowStages = task ? stagesByWorkflow.get(task.workflow_id) ?? [] : []
 
+  function getNoteStageBadgeClass(noteStageId: number | null, stageName: string): string {
+    const matched =
+      workflowStages.find((s) => s.id === noteStageId) ??
+      workflowStages.find((s) => s.name === stageName)
+    return matched ? STAGE_PALETTE[matched.category].pill : 'bg-slate-600 text-white'
+  }
+
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30 backdrop-blur-[1px]">
       <div className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
@@ -89,8 +105,7 @@ export function TaskDrawer({
             </span>
             {task && (
               <span
-                className="rounded-full px-2.5 py-0.5 text-xs font-medium text-white"
-                style={{ backgroundColor: task.current_stage.color }}
+                className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STAGE_PALETTE[task.current_stage.category].pill}`}
               >
                 {task.current_stage.name}
               </span>
@@ -138,25 +153,7 @@ export function TaskDrawer({
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <label className="space-y-1 text-xs font-medium text-slate-500">
-                <span>Section</span>
-                <select
-                  value={task.section_id}
-                  onChange={async (e) => {
-                    await api.updateTask(task.id, { section_id: Number(e.target.value) })
-                    await Promise.all([loadTask(), onChanged()])
-                  }}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm text-slate-800 outline-none"
-                >
-                  {sections.map((section) => (
-                    <option key={section.id} value={section.id}>
-                      {section.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
+            <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1 text-xs font-medium text-slate-500">
                 <span>Priority</span>
                 <select
@@ -215,8 +212,16 @@ export function TaskDrawer({
                 <textarea
                   value={noteContent}
                   onChange={(e) => setNoteContent(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      if (noteContent.trim()) {
+                        void handleAddNote(e)
+                      }
+                    }
+                  }}
                   rows={2}
-                  placeholder={`Write a note (saved under "${task.current_stage.name}")...`}
+                  placeholder={`Write a note (Enter to save, Shift+Enter for newline · saved under "${task.current_stage.name}")...`}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
                 />
                 <div className="flex justify-end">
@@ -237,9 +242,17 @@ export function TaskDrawer({
                 <div className="space-y-4">
                   {notesByStage.map(([stageName, stageNotes]) => (
                     <div key={stageName} className="space-y-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        {stageName} ({stageNotes.length})
-                      </h4>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${getNoteStageBadgeClass(
+                            stageNotes[0]?.stage_id ?? null,
+                            stageName,
+                          )}`}
+                        >
+                          {stageName}
+                        </span>
+                        <span className="text-xs text-slate-400">({stageNotes.length})</span>
+                      </div>
                       <ul className="space-y-2">
                         {stageNotes.map((note) => (
                           <li
@@ -264,7 +277,12 @@ export function TaskDrawer({
                       className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800"
                     >
                       <div className="mb-1 flex items-center justify-between text-[11px]">
-                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700">
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-medium ${getNoteStageBadgeClass(
+                            note.stage_id,
+                            note.stage_name_snapshot,
+                          )}`}
+                        >
                           {note.stage_name_snapshot}
                         </span>
                         <span className="text-slate-400">

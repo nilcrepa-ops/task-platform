@@ -5,9 +5,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
-from app.models import Section, Stage, StageCategory, Tag, Task, TaskEvent, TaskNote, Workflow
+from app.models import Stage, StageCategory, Tag, Task, TaskEvent, TaskNote, Workflow
 from app.schemas import (
     PriorityLevel,
+    TaskBatchDelete,
     TaskCreate,
     TaskDetailRead,
     TaskNoteCreate,
@@ -38,18 +39,13 @@ def _sync_tags(db: Session, task: Task, tag_names: list[str]) -> None:
     task.tags = tags
 
 
-def _resolve_workflow_id(
-    db: Session, requested_workflow_id: int | None, section: Section
-) -> int:
+def _resolve_workflow_id(db: Session, requested_workflow_id: int | None) -> int:
     if requested_workflow_id is not None:
         if db.get(Workflow, requested_workflow_id) is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Workflow not found"
             )
         return requested_workflow_id
-
-    if section.workflow_id is not None:
-        return section.workflow_id
 
     default_workflow = db.scalar(select(Workflow).where(Workflow.is_default.is_(True)))
     if default_workflow is None:
@@ -67,7 +63,6 @@ def _get_task_detail_or_404(db: Session, task_id: int) -> Task:
         .options(
             selectinload(Task.tags),
             selectinload(Task.current_stage),
-            selectinload(Task.section),
             selectinload(Task.notes),
             selectinload(Task.events),
         )
@@ -83,7 +78,6 @@ def list_tasks(
     q: str | None = Query(
         default=None, description="Search by task ID, title, description, notes, or tag"
     ),
-    section_id: int | None = None,
     stage_id: int | None = None,
     category: StageCategory | None = None,
     priority: PriorityLevel | None = None,
@@ -93,7 +87,7 @@ def list_tasks(
     query = (
         select(Task)
         .options(selectinload(Task.tags))
-        .order_by(Task.section_id, Task.position, Task.id)
+        .order_by(Task.position, Task.id)
     )
 
     if q is not None and q.strip():
@@ -112,8 +106,6 @@ def list_tasks(
         else:
             query = query.where(text_match)
 
-    if section_id is not None:
-        query = query.where(Task.section_id == section_id)
     if stage_id is not None:
         query = query.where(Task.current_stage_id == stage_id)
     if category is not None:
@@ -128,11 +120,7 @@ def list_tasks(
 
 @router.post("", response_model=TaskDetailRead, status_code=status.HTTP_201_CREATED)
 def create_task(payload: TaskCreate, db: Session = Depends(get_db)) -> Task:
-    section = db.get(Section, payload.section_id)
-    if section is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Section not found")
-
-    workflow_id = _resolve_workflow_id(db, payload.workflow_id, section)
+    workflow_id = _resolve_workflow_id(db, payload.workflow_id)
     first_stage = db.scalar(
         select(Stage)
         .where(Stage.workflow_id == workflow_id)
@@ -144,15 +132,12 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)) -> Task:
             status_code=status.HTTP_400_BAD_REQUEST, detail="Workflow has no stages"
         )
 
-    max_position = db.scalar(
-        select(func.max(Task.position)).where(Task.section_id == payload.section_id)
-    )
+    max_position = db.scalar(select(func.max(Task.position)))
     next_position = 0 if max_position is None else max_position + 1
 
     task = Task(
         title=payload.title,
         description=payload.description,
-        section_id=payload.section_id,
         workflow_id=workflow_id,
         current_stage_id=first_stage.id,
         priority=payload.priority.value,
@@ -186,12 +171,6 @@ def update_task(
 ) -> Task:
     task = _get_task_detail_or_404(db, task_id)
     data = payload.model_dump(exclude_unset=True)
-
-    if "section_id" in data and data["section_id"] is not None:
-        if db.get(Section, data["section_id"]) is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
-            )
 
     if "priority" in data and data["priority"] is not None:
         data["priority"] = data["priority"].value
@@ -269,6 +248,27 @@ def add_task_note(
     db.commit()
     db.refresh(note)
     return note
+
+
+@router.post("/batch-delete")
+def batch_delete_tasks(
+    payload: TaskBatchDelete, db: Session = Depends(get_db)
+) -> dict[str, int]:
+    if not payload.delete_all and not payload.task_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide task_ids or set delete_all=True",
+        )
+
+    query = select(Task)
+    if not payload.delete_all:
+        query = query.where(Task.id.in_(payload.task_ids))
+
+    tasks_to_delete = list(db.scalars(query))
+    for task in tasks_to_delete:
+        db.delete(task)
+    db.commit()
+    return {"deleted": len(tasks_to_delete)}
 
 
 @router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
